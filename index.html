@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="style.css">
   <script src="app.js" defer></script>
 </head>
-<body>
+<body class="pixel-bg">
   <main class="home">
     <div class="photo-block">
       <button type="button" class="gear" id="open-settings" aria-label="Settings">
@@ -62,8 +62,9 @@
   <dialog id="shortcut-dialog" aria-labelledby="shortcut-title">
     <form method="dialog" id="shortcut-form">
       <h2 id="shortcut-title">Add shortcut</h2>
-      <label>Name<input id="sc-name" required maxlength="24" pattern=".*\S.*" autocomplete="off"></label>
       <label>Link<input id="sc-url" required autocomplete="off" placeholder="github.com"></label>
+      <p class="lookup-status" id="sc-status" aria-live="polite"></p>
+      <label>Name<input id="sc-name" maxlength="24" autocomplete="off" placeholder="Filled in from the site"></label>
       <div class="actions">
         <button type="button" class="btn danger" id="remove-shortcut">Remove</button>
         <button type="button" class="btn" data-close>Cancel</button>
@@ -78,7 +79,6 @@
       <div class="submenu">
         <div class="submenu-body">
           <ul class="tiles"></ul>
-          <p class="hint">Click an app to open it.</p>
         </div>
       </div>
     </section>

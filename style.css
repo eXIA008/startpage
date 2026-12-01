@@ -8,6 +8,7 @@
   --line: #a6a6a6;
   --text: #fff;
   --icon-ui: #111;
+  --outline: 3px solid #fff;
   --ease: cubic-bezier(.4, 0, .2, 1);
 }
 
@@ -18,9 +19,11 @@ body {
   min-height: 100vh;
   display: grid;
   place-items: center;
-  background: var(--bg-page) center / cover no-repeat fixed;
+  background: var(--bg-page) url("wallpapers/night-city.png") center / cover no-repeat fixed;
   font-family: Inter, system-ui, sans-serif;
 }
+
+.pixel-bg { image-rendering: pixelated; }
 
 button { font: inherit; cursor: pointer; }
 
@@ -34,7 +37,7 @@ button { font: inherit; cursor: pointer; }
   position: relative;
   z-index: 1;
   height: 513px;
-  border: 2px solid var(--panel);
+  border: var(--outline);
   background: var(--panel-active);
 }
 
@@ -71,26 +74,36 @@ button { font: inherit; cursor: pointer; }
 .photo-block:hover .gear,
 .photo-block:focus-within .gear { opacity: 1; transform: none; }
 
-.accordion { display: flex; height: 513px; border-right: 1px solid var(--line); background: var(--panel); }
+.accordion {
+  display: flex;
+  width: calc(var(--panels, 4) * 102px + 222px);
+  height: 513px;
+  border: var(--outline);
+  border-left: 0;
+  background: var(--panel);
+}
 
-.panel { display: flex; }
+.panel { display: flex; flex: 0 0 102px; min-width: 0; transition: flex-grow .35s var(--ease); }
+.panel.open { flex-grow: 100; }
 
 .panel-btn {
+  flex: none;
   display: grid;
   place-items: end center;
   width: 102px;
   height: 100%;
   padding: 0 0 10px;
-  border: 1px solid var(--line);
-  border-right: 0;
+  border: 0;
+  border-left: var(--outline);
   background: var(--panel);
   color: var(--text);
   overflow: hidden;
   transition: background .35s var(--ease);
 }
 
+.panel:first-child .panel-btn { border-left: 0; }
 .panel.open .panel-btn { background: var(--panel-active); cursor: default; }
-.panel-btn:focus-visible { outline-offset: -4px; }
+.panel-btn:focus-visible { outline-offset: -6px; }
 
 .label {
   writing-mode: vertical-rl;
@@ -100,16 +113,14 @@ button { font: inherit; cursor: pointer; }
   white-space: nowrap;
 }
 
-.submenu { width: 0; overflow: hidden; background: var(--submenu); transition: width .35s var(--ease); }
-.panel.open .submenu { width: 219px; }
+.submenu { flex: 1; min-width: 0; overflow: hidden; background: var(--submenu); }
 
 .submenu-body {
   position: relative;
   width: 219px;
   height: 100%;
-  padding: 15px 20px 15px 19px;
-  border: 1px solid var(--line);
-  border-right: 0;
+  padding: 13px 20px 13px 17px;
+  border-left: var(--outline);
   opacity: 0;
   transition: opacity .2s var(--ease);
 }
@@ -134,44 +145,49 @@ button { font: inherit; cursor: pointer; }
   width: 86px;
   height: 110px;
   padding: 0;
-  border: 1px solid var(--tile-border);
-  border-radius: 12px;
-  background: var(--tile);
+  border: 2px solid var(--text);
+  background: var(--panel);
   color: var(--text);
   text-decoration: none;
-  transition: background .15s;
+  transition: background .15s, color .15s;
 }
 
-.tile:hover { background: #222; }
+.tiles li:hover .tile { background: var(--text); color: var(--panel); }
+.tiles li .tile:active { background: var(--line); }
 
 .tile-icon {
   position: absolute;
-  top: 20px;
-  left: 25px;
+  top: 15px;
+  left: 21px;
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
-  font: 400 22px/1 "Archivo Black", sans-serif;
+  width: 40px;
+  height: 40px;
+  background: var(--text);
+  color: var(--panel);
+  font: 400 20px/1 "Archivo Black", sans-serif;
   text-transform: uppercase;
 }
 
-.tile-icon img { width: 32px; height: 32px; filter: grayscale(1); }
+.tiles li:hover .tile-icon { box-shadow: inset 0 0 0 2px var(--panel); }
+.tile-icon img { width: 28px; height: 28px; object-fit: contain; filter: grayscale(1); }
 
 .tile-name {
   position: absolute;
-  top: 69px;
-  left: 3px;
+  top: 68px;
+  left: 2px;
   width: 78px;
-  font: 500 11px/1.45 Inter, sans-serif;
+  font: 400 10px/1.45 "Archivo Black", sans-serif;
+  letter-spacing: .02em;
+  text-transform: uppercase;
   text-align: center;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.tile-add { border-style: dashed; border-color: #555; color: var(--line); }
-.tile-add .tile-icon { font: 400 28px/1 Inter, sans-serif; }
+.tile-add { border-style: dashed; border-color: var(--line); color: var(--line); }
+.tile-add .tile-icon, .tiles li:hover .tile-add .tile-icon { background: none; box-shadow: none; color: inherit; font: 400 28px/1 Inter, sans-serif; }
 
 .tile-edit {
   position: absolute;
@@ -183,25 +199,15 @@ button { font: inherit; cursor: pointer; }
   height: 24px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
   background: none;
-  color: var(--line);
+  color: var(--panel);
   opacity: 0;
   transition: opacity .15s;
 }
 
-.tile-edit:hover { color: var(--text); background: #2a2a2a; }
+.tile-edit:hover { color: var(--text); background: var(--panel); }
 .tiles li:hover .tile-edit,
 .tiles li:focus-within .tile-edit { opacity: 1; }
-
-.hint {
-  position: absolute;
-  left: 19px;
-  bottom: 8px;
-  margin: 0;
-  color: var(--line);
-  font: 400 10px/1.45 Inter, sans-serif;
-}
 
 dialog {
   width: min(340px, calc(100vw - 32px));
@@ -313,6 +319,8 @@ dialog input:focus-visible { outline-offset: 0; }
 
 .note { margin: 8px 0 0; color: var(--line); font-size: 11px; }
 
+.lookup-status { min-height: 16px; margin: -6px 0 10px; color: var(--line); font-size: 11px; }
+
 .gallery {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -350,7 +358,6 @@ dialog input:focus-visible { outline-offset: 0; }
 
 .gallery-photo .thumb-frame { aspect-ratio: 300 / 513; }
 .thumb-frame img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.thumb-default { background: var(--bg-page); }
 .thumb-upload .thumb-frame { border-style: dashed; border-color: #555; }
 .thumb-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
