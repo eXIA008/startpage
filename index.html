@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>New Tab</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Inter:wght@400;500&display=swap">
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main class="home">
+    <div class="photo-block">
+      <button type="button" class="gear" id="open-settings" aria-label="Settings">
+        <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+      </button>
+      <div class="photo-frame">
+        <img id="photo" width="296" height="509" alt="" hidden>
+        <button type="button" class="photo-empty" id="pick-photo" data-upload="photo" hidden>Choose a photo</button>
+      </div>
+      <input type="file" id="file-input" accept="image/*" hidden>
+    </div>
+    <nav class="accordion" id="accordion" aria-label="Shortcut menus"></nav>
+  </main>
+
+  <dialog id="settings" aria-labelledby="settings-title">
+    <form method="dialog">
+      <h2 id="settings-title">Settings</h2>
+      <div class="settings-body">
+        <div class="settings-nav" role="tablist" aria-orientation="vertical" aria-label="Settings categories">
+          <button type="button" role="tab" id="tab-photo" aria-controls="pane-photo" aria-selected="true">Photo</button>
+          <button type="button" role="tab" id="tab-background" aria-controls="pane-background" aria-selected="false" tabindex="-1">Background</button>
+          <button type="button" role="tab" id="tab-menus" aria-controls="pane-menus" aria-selected="false" tabindex="-1">Menus</button>
+        </div>
+        <div class="settings-pane" id="settings-pane">
+          <section role="tabpanel" id="pane-photo" aria-labelledby="tab-photo">
+            <h3 id="photo-heading">Photo</h3>
+            <p class="note">Shown next to the menus.</p>
+            <div class="gallery gallery-photo" id="photo-gallery" role="group" aria-labelledby="photo-heading"></div>
+          </section>
+          <section role="tabpanel" id="pane-background" aria-labelledby="tab-background" hidden>
+            <h3 id="background-heading">Background</h3>
+            <p class="note">Fills the page behind the photo and menus.</p>
+            <div class="gallery" id="background-gallery" role="group" aria-labelledby="background-heading"></div>
+          </section>
+          <section role="tabpanel" id="pane-menus" aria-labelledby="tab-menus" hidden>
+            <h3>Menus</h3>
+            <p class="note">Up to 5 menus, 8 shortcuts each.</p>
+            <ol class="menu-list" id="menu-list"></ol>
+            <button type="button" class="btn" id="add-menu">Add menu</button>
+          </section>
+        </div>
+      </div>
+      <div class="actions">
+        <button class="btn primary">Done</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="shortcut-dialog" aria-labelledby="shortcut-title">
+    <form method="dialog" id="shortcut-form">
+      <h2 id="shortcut-title">Add shortcut</h2>
+      <label>Name<input id="sc-name" required maxlength="24" pattern=".*\S.*" autocomplete="off"></label>
+      <label>Link<input id="sc-url" required autocomplete="off" placeholder="github.com"></label>
+      <div class="actions">
+        <button type="button" class="btn danger" id="remove-shortcut">Remove</button>
+        <button type="button" class="btn" data-close>Cancel</button>
+        <button class="btn primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <template id="panel-tpl">
+    <section class="panel">
+      <button type="button" class="panel-btn"><span class="label"></span></button>
+      <div class="submenu">
+        <div class="submenu-body">
+          <ul class="tiles"></ul>
+          <p class="hint">Click an app to open it.</p>
+        </div>
+      </div>
+    </section>
+  </template>
+
+  <template id="tile-tpl">
+    <li>
+      <a class="tile" target="_blank" rel="noopener"><span class="tile-icon"></span><span class="tile-name"></span></a>
+      <button type="button" class="tile-edit">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>
+      </button>
+    </li>
+  </template>
+
+  <template id="add-tpl">
+    <li><button type="button" class="tile tile-add"><span class="tile-icon" aria-hidden="true">+</span><span class="tile-name">Add shortcut</span></button></li>
+  </template>
+</body>
+</html>
