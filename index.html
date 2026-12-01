@@ -20,7 +20,7 @@
         <img id="photo" width="296" height="509" alt="" hidden>
         <button type="button" class="photo-empty" id="pick-photo" data-upload="photo" hidden>Choose a photo</button>
       </div>
-      <input type="file" id="file-input" accept="image/*" hidden>
+      <input type="file" id="file-input" accept="image/png,image/jpeg,image/gif,image/webp,image/avif,image/bmp" hidden>
     </div>
     <nav class="accordion" id="accordion" aria-label="Shortcut menus"></nav>
   </main>
@@ -62,13 +62,12 @@
   <dialog id="shortcut-dialog" aria-labelledby="shortcut-title">
     <form method="dialog" id="shortcut-form">
       <h2 id="shortcut-title">Add shortcut</h2>
+      <label>Name<input id="sc-name" required maxlength="24" pattern=".*\S.*" autocomplete="off"></label>
       <label>Link<input id="sc-url" required autocomplete="off" placeholder="github.com"></label>
-      <p class="lookup-status" id="sc-status" aria-live="polite"></p>
-      <label>Name<input id="sc-name" maxlength="24" autocomplete="off" placeholder="Filled in from the site"></label>
       <div class="actions">
         <button type="button" class="btn danger" id="remove-shortcut">Remove</button>
         <button type="button" class="btn" data-close>Cancel</button>
-        <button class="btn primary">Save</button>
+        <button class="btn primary" id="save-shortcut">Save</button>
       </div>
     </form>
   </dialog>
@@ -86,7 +85,7 @@
 
   <template id="tile-tpl">
     <li>
-      <a class="tile" target="_blank" rel="noopener"><span class="tile-icon"></span><span class="tile-name"></span></a>
+      <a class="tile" target="_blank" rel="noopener noreferrer"><span class="tile-icon"></span><span class="tile-name"></span></a>
       <button type="button" class="tile-edit">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>
       </button>

@@ -1,6 +1,29 @@
 const MAX_MENUS = 5;
 const MAX_SHORTCUTS = 8;
+const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
 const $ = (id) => document.getElementById(id);
+
+const UNSAFE_CHARS = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u2069\ufeff]/g;
+const cleanText = (value, max) => (typeof value === 'string' ? value.replace(UNSAFE_CHARS, '').trim().slice(0, max) : '');
+
+async function sniffImageType(blob) {
+  const bytes = new Uint8Array(await blob.slice(0, 16).arrayBuffer());
+  const startsWith = (sig) => sig.every((byte, i) => bytes[i] === byte);
+  const ascii = (at, n) => String.fromCharCode(...bytes.slice(at, at + n));
+  if (startsWith([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return 'image/png';
+  if (startsWith([0xff, 0xd8, 0xff])) return 'image/jpeg';
+  if (ascii(0, 4) === 'GIF8') return 'image/gif';
+  if (ascii(0, 4) === 'RIFF' && ascii(8, 4) === 'WEBP') return 'image/webp';
+  if (ascii(4, 4) === 'ftyp' && /^avi[fs]$/.test(ascii(8, 4))) return 'image/avif';
+  if (ascii(0, 2) === 'BM') return 'image/bmp';
+  return null;
+}
+
+async function safeImage(blob, fallbackName) {
+  if (!(blob instanceof Blob) || blob.size === 0 || blob.size > MAX_IMAGE_BYTES) return null;
+  const type = await sniffImageType(blob);
+  return type ? new File([blob], cleanText(blob.name, 80) || fallbackName, { type }) : null;
+}
 
 const photoImg = $('photo');
 const pickPhotoBtn = $('pick-photo');
@@ -39,7 +62,12 @@ async function readImages(kind) {
     keys = images.getAllKeys();
     values = images.getAll();
   });
-  const list = keys.result.map((id, i) => ({ id, ...values.result[i] })).filter((img) => img.kind === kind);
+  const label = kind === 'photo' ? 'Photo' : 'Background';
+  const stored = keys.result.map((id, i) => ({ id, ...values.result[i] })).filter((img) => img.kind === kind);
+  const list = (await Promise.all(stored.map(async (img, i) => {
+    const blob = await safeImage(img.blob, `${label} ${i + 1}`);
+    return blob && { id: img.id, kind, blob };
+  }))).filter(Boolean);
   return { list, selected: selected.result ?? (kind === 'background' ? BUILTIN_BACKGROUNDS[0].id : null) };
 }
 
@@ -175,13 +203,18 @@ fileInput.addEventListener('change', async () => {
   const kind = uploadKind;
   fileInput.value = '';
   if (!file) return;
-  if (!file.type.startsWith('image/')) {
-    alert('Choose an image file.');
+  if (file.size > MAX_IMAGE_BYTES) {
+    alert('That image is larger than 25 MB. Choose a smaller one.');
+    return;
+  }
+  const blob = await safeImage(file, kind === 'photo' ? 'Photo' : 'Background');
+  if (!blob) {
+    alert('Choose a PNG, JPEG, GIF, WebP, AVIF or BMP image.');
     return;
   }
   try {
     await idb('readwrite', (kv, images) => {
-      images.add({ kind, blob: file }).onsuccess = (added) => kv.put(added.target.result, kind);
+      images.add({ kind, blob }).onsuccess = (added) => kv.put(added.target.result, kind);
     });
   } catch (err) {
     alert(`The image could not be saved: ${err?.message ?? err}`);
@@ -220,12 +253,29 @@ const DEFAULT_MENUS = [
   ['Random', 'GitHub Reddit Wikipedia Maps YouTube Spotify Notion Drive'],
 ].map(([name, apps]) => ({ name, shortcuts: apps.split(' ').map((n) => ({ name: n, url: APPS[n] })) }));
 
+function sanitizeShortcut(s) {
+  const name = cleanText(s?.name, 24);
+  const url = typeof s?.url === 'string' ? normalizeUrl(s.url) : null;
+  if (!name || !url) return null;
+  const icon = s.icon === '' ? '' : typeof s.icon === 'string' ? safeIconUrl(s.icon) : null;
+  return icon === null ? { name, url } : { name, url, icon };
+}
+
+function sanitizeMenus(raw) {
+  if (!Array.isArray(raw)) return null;
+  const clean = raw.slice(0, MAX_MENUS).map((menu, i) => ({
+    name: cleanText(menu?.name, 12) || `Menu ${i + 1}`,
+    shortcuts: (Array.isArray(menu?.shortcuts) ? menu.shortcuts : []).map(sanitizeShortcut).filter(Boolean).slice(0, MAX_SHORTCUTS),
+  }));
+  return clean.length ? clean : null;
+}
+
 function loadMenus() {
   try {
-    const saved = JSON.parse(localStorage.getItem('menus'));
-    if (Array.isArray(saved) && saved.length) return saved;
-  } catch {}
-  return DEFAULT_MENUS;
+    return sanitizeMenus(JSON.parse(localStorage.getItem('menus'))) ?? DEFAULT_MENUS;
+  } catch {
+    return DEFAULT_MENUS;
+  }
 }
 
 function save() {
@@ -237,10 +287,13 @@ function save() {
 }
 
 function normalizeUrl(input) {
-  const s = input.trim();
+  const s = input.replace(UNSAFE_CHARS, '').trim();
+  if (!s || s.length > 2048) return null;
   try {
     const url = new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(s) ? s : `https://${s}`);
-    return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null;
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+    if (url.username || url.password || !url.hostname) return null;
+    return url.href;
   } catch {
     return null;
   }
@@ -255,16 +308,12 @@ const tileTpl = $('tile-tpl');
 const addTpl = $('add-tpl');
 const isExtension = !!globalThis.chrome?.runtime?.id;
 
-const hostName = (url) => {
-  const word = new URL(url).hostname.replace(/^www\./, '').split('.')[0];
-  return word.charAt(0).toUpperCase() + word.slice(1);
-};
-
 function safeIconUrl(href, base) {
+  if (typeof href !== 'string') return null;
   try {
     const url = new URL(href, base);
-    if (url.protocol === 'https:' || url.protocol === 'http:') return url.href;
-    if (/^data:image\//i.test(href) && href.length < 20000) return href;
+    if ((url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password && url.href.length <= 2048) return url.href;
+    if (/^data:image\/(png|jpeg|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon|svg\+xml)[;,]/i.test(href) && href.length < 20000) return href;
   } catch {}
   return null;
 }
@@ -276,27 +325,18 @@ function iconScore(link) {
   return /apple-touch-icon/i.test(link.rel) ? 180 : 16;
 }
 
-function siteName(doc, url) {
-  const meta = (selector) => doc.querySelector(selector)?.getAttribute('content')?.trim();
-  const named = meta('meta[property="og:site_name"]') || meta('meta[name="application-name"]');
-  if (named) return named;
-  const parts = doc.title.split(/\s+[-|·–—]\s+|:\s+/).map((part) => part.trim()).filter(Boolean);
-  return parts.length ? parts.reduce((a, b) => (b.length < a.length ? b : a)) : hostName(url);
-}
-
-async function fetchSiteMeta(url, signal) {
-  const timeout = AbortSignal.timeout(8000);
-  const res = await fetch(url, { credentials: 'omit', signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
+async function fetchSiteIcon(url) {
+  const res = await fetch(url, { credentials: 'omit', signal: AbortSignal.timeout(8000) });
   const bareHost = (u) => new URL(u).hostname.replace(/^www\./, '');
-  if (bareHost(res.url) !== bareHost(url)) return { name: hostName(url), icon: new URL('/favicon.ico', url).href };
-  const fallback = { name: hostName(res.url), icon: new URL('/favicon.ico', res.url).href };
+  if (bareHost(res.url) !== bareHost(url)) return new URL('/favicon.ico', url).href;
+  const fallback = new URL('/favicon.ico', res.url).href;
   if (!res.ok || !(res.headers.get('content-type') ?? '').includes('html')) return fallback;
   const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
   const best = [...doc.querySelectorAll('link[rel~="icon" i], link[rel~="apple-touch-icon" i], link[rel~="apple-touch-icon-precomposed" i]')]
     .map((link) => ({ href: safeIconUrl(link.getAttribute('href') ?? '', res.url), score: iconScore(link) }))
     .filter((icon) => icon.href)
     .sort((a, b) => b.score - a.score)[0];
-  return { name: siteName(doc, res.url).slice(0, 24), icon: best?.href ?? fallback.icon };
+  return best?.href ?? fallback;
 }
 
 const pendingIcons = new Set();
@@ -310,7 +350,7 @@ async function fillMissingIcons() {
   const found = new Map();
   await Promise.all(todo.map(async (url) => {
     try {
-      found.set(url, (await fetchSiteMeta(url)).icon);
+      found.set(url, await fetchSiteIcon(url));
     } catch {
     } finally {
       pendingIcons.delete(url);
@@ -322,6 +362,22 @@ async function fillMissingIcons() {
   renderMenus();
 }
 
+const faviconUrl = (pageUrl) => chrome.runtime.getURL(`/_favicon/?${new URLSearchParams({ pageUrl, size: '64' })}`);
+const iconBytes = (url) => fetch(url).then((res) => res.arrayBuffer()).then((buf) => new Uint8Array(buf));
+const placeholderIcon = isExtension ? iconBytes(faviconUrl('https://placeholder.invalid/')).catch(() => null) : null;
+
+async function browserIcon(pageUrl) {
+  if (!isExtension) return null;
+  try {
+    const url = faviconUrl(pageUrl);
+    const [mine, placeholder] = await Promise.all([iconBytes(url), placeholderIcon]);
+    const same = placeholder && mine.length === placeholder.length && mine.every((byte, i) => byte === placeholder[i]);
+    return same ? null : url;
+  } catch {
+    return null;
+  }
+}
+
 function tileEl(shortcut, j) {
   const li = tileTpl.content.firstElementChild.cloneNode(true);
   li.dataset.j = j;
@@ -331,15 +387,18 @@ function tileEl(shortcut, j) {
   li.querySelector('.tile-edit').setAttribute('aria-label', `Edit ${shortcut.name}`);
   const icon = li.querySelector('.tile-icon');
   const letter = shortcut.name.trim().charAt(0);
-  const src = shortcut.icon || (isExtension ? chrome.runtime.getURL(`/_favicon/?${new URLSearchParams({ pageUrl: shortcut.url, size: '32' })}`) : '');
-  if (src) {
-    const img = Object.assign(new Image(32, 32), { alt: '', referrerPolicy: 'no-referrer' });
-    img.onerror = () => { icon.textContent = letter; };
-    img.src = src;
-    icon.append(img);
-  } else {
-    icon.textContent = letter;
-  }
+  const img = Object.assign(new Image(32, 32), { alt: '', referrerPolicy: 'no-referrer' });
+  const useBrowserIcon = () => browserIcon(shortcut.url).then((src) => {
+    if (src) img.src = src;
+    else icon.replaceChildren(letter);
+  });
+  img.onerror = () => {
+    img.onerror = () => icon.replaceChildren(letter);
+    useBrowserIcon();
+  };
+  icon.append(img);
+  if (shortcut.icon) img.src = shortcut.icon;
+  else useBrowserIcon();
   return li;
 }
 
@@ -396,12 +455,12 @@ const shortcutDialog = $('shortcut-dialog');
 const nameInput = $('sc-name');
 const urlInput = $('sc-url');
 const removeBtn = $('remove-shortcut');
-const statusEl = $('sc-status');
+const saveShortcutBtn = $('save-shortcut');
 let editing = { m: 0, j: -1 };
-let lookup = null;
-let lookupCtrl = null;
-let lookupTimer = 0;
-let autoName = '';
+
+const updateSaveState = () => {
+  saveShortcutBtn.disabled = !cleanText(nameInput.value, 24) || !urlInput.value.trim();
+};
 
 function openShortcutDialog(m, j) {
   editing = { m, j };
@@ -410,39 +469,16 @@ function openShortcutDialog(m, j) {
   nameInput.value = s?.name ?? '';
   urlInput.value = s?.url ?? '';
   urlInput.setCustomValidity('');
-  lookupCtrl?.abort();
-  lookup = s ? { url: s.url, name: s.name, icon: s.icon } : null;
-  autoName = '';
-  statusEl.textContent = '';
   removeBtn.hidden = !s;
+  updateSaveState();
   shortcutDialog.showModal();
 }
 
-async function lookUpSite() {
-  const url = normalizeUrl(urlInput.value);
-  if (!isExtension || !url || url === lookup?.url) return;
-  lookupCtrl?.abort();
-  const ctrl = (lookupCtrl = new AbortController());
-  lookup = null;
-  statusEl.textContent = 'Looking up the site…';
-  try {
-    const meta = await fetchSiteMeta(url, ctrl.signal);
-    if (ctrl.signal.aborted) return;
-    lookup = { url, ...meta };
-    if (!nameInput.value.trim() || nameInput.value === autoName) nameInput.value = autoName = meta.name;
-    statusEl.textContent = 'Name and icon filled in from the site.';
-  } catch {
-    if (ctrl.signal.aborted) return;
-    statusEl.textContent = "Couldn't read this site. Type a name yourself.";
-  }
-}
-
+nameInput.addEventListener('input', updateSaveState);
 urlInput.addEventListener('input', () => {
   urlInput.setCustomValidity('');
-  clearTimeout(lookupTimer);
-  lookupTimer = setTimeout(lookUpSite, 600);
+  updateSaveState();
 });
-urlInput.addEventListener('change', lookUpSite);
 
 $('shortcut-form').addEventListener('submit', (e) => {
   const url = normalizeUrl(urlInput.value);
@@ -452,11 +488,14 @@ $('shortcut-form').addEventListener('submit', (e) => {
     urlInput.reportValidity();
     return;
   }
-  clearTimeout(lookupTimer);
-  lookupCtrl?.abort();
-  const known = lookup?.url === url ? lookup : null;
   const list = menus[editing.m].shortcuts;
-  const item = { name: nameInput.value.trim() || known?.name || hostName(url), url, icon: known?.icon };
+  const old = list[editing.j];
+  const name = cleanText(nameInput.value, 24);
+  if (!name) {
+    e.preventDefault();
+    return;
+  }
+  const item = { name, url, icon: old?.url === url ? old.icon : undefined };
   if (editing.j < 0) list.push(item);
   else list[editing.j] = item;
   save();
@@ -483,8 +522,9 @@ function renderMenuList() {
     const input = Object.assign(document.createElement('input'), { value: menu.name, maxLength: 12, required: true });
     input.setAttribute('aria-label', `Menu ${i + 1} name`);
     input.addEventListener('change', () => {
-      const name = input.value.trim();
-      if (!name) { input.value = menu.name; return; }
+      const name = cleanText(input.value, 12);
+      input.value = name || menu.name;
+      if (!name) return;
       menu.name = name;
       save();
       renderMenus();

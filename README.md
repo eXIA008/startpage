@@ -50,7 +50,7 @@ Empat file kerja plus folder `wallpapers/`. Wallpaper bawaan digambar sendiri (b
 }
 ```
 
-`unlimitedStorage` membuat data extension tidak ikut dihapus otomatis oleh browser saat ruang disk menipis. `host_permissions: <all_urls>` mengizinkan halaman membaca HTML situs lain (tanpa izin ini browser memblokir pembacaan lintas situs), dipakai untuk mengambil nama dan ikon shortcut. `favicon` dipakai sebagai cadangan lewat `/_favicon/` (ikon yang sudah disimpan browser) selama ikon dari situs belum didapat. Kalau halaman dibuka sebagai file biasa (bukan extension), pencarian nama/ikon tidak jalan dan ikon diganti huruf pertama nama shortcut.
+`unlimitedStorage` membuat data extension tidak ikut dihapus otomatis oleh browser saat ruang disk menipis. `host_permissions: <all_urls>` mengizinkan halaman membaca HTML situs lain (tanpa izin ini browser memblokir pembacaan lintas situs), dipakai untuk mengambil ikon shortcut. `favicon` dipakai sebagai cadangan lewat `/_favicon/` (ikon yang sudah disimpan browser) selama ikon dari situs belum didapat. Kalau halaman dibuka sebagai file biasa (bukan extension), pencarian ikon tidak jalan dan ikon diganti huruf pertama nama shortcut.
 
 ### `index.html`
 
@@ -106,7 +106,7 @@ Key: `menus`. Format value:
 
 Alurnya:
 1. Saat halaman dibuka, baca `menus`. Kalau kosong atau rusak, pakai isi bawaan dari DESIGN.md (College, Favourite, Design, Random). Render, lalu buka menu pertama (paling kiri).
-2. **Shortcut**: tile "Add shortcut" muncul selama isi menu kurang dari 8. Tombol ⋮ di pojok tile (muncul saat hover/fokus) membuka form edit, yang juga punya tombol Remove. Di form, isi Link dulu: 600ms setelah berhenti mengetik, halaman mengambil situs itu (tanpa cookie, timeout 8 detik) lalu mengisi Name dari `og:site_name`, `application-name`, atau bagian terpendek `<title>`. Name yang diketik sendiri tidak ditimpa. Ikon dipilih dari `<link rel=icon>` / apple-touch-icon (SVG lebih dulu, lalu yang paling besar), cadangannya `/favicon.ico`. Kalau situs mengalihkan ke host lain (misalnya halaman login Google), isi halaman itu diabaikan: nama diambil dari alamat (Drive, Classroom) dan ikon dari `/favicon.ico` alamat aslinya. Ikon disimpan sebagai URL di field `icon`. Shortcut yang belum punya `icon` (termasuk isi bawaan) dicari sekali di latar belakang. Ikon yang gagal dimuat diganti huruf pertama nama. Validasi URL dulu (lihat di bawah), simpan, render ulang.
+2. **Shortcut**: tile "Add shortcut" muncul selama isi menu kurang dari 8. Tombol ⋮ di pojok tile (muncul saat hover/fokus) membuka form edit, yang juga punya tombol Remove. Name dan Link diisi manual; tombol Save baru aktif setelah keduanya terisi. Setelah disimpan, ikon diambil dari situs di latar belakang (tanpa cookie, timeout 8 detik). Ikon dipilih dari `<link rel=icon>` / apple-touch-icon (SVG lebih dulu, lalu yang paling besar), cadangannya `/favicon.ico`. Kalau situs mengalihkan ke host lain (misalnya halaman login Google), isi halaman itu diabaikan: nama diambil dari alamat (Drive, Classroom) dan ikon dari `/favicon.ico` alamat aslinya. Ikon disimpan sebagai URL di field `icon`. Shortcut yang belum punya `icon` (termasuk isi bawaan) dicari sekali di latar belakang. Urutan cadangan ikon: ikon dari situs, lalu ikon yang sudah disimpan browser (`/_favicon/`, hanya kalau bukan ikon placeholder bawaan browser), lalu huruf pertama nama. Ikon ditampilkan monokrom (abu-abu lalu dibalik jadi putih) supaya cocok dengan tema. Validasi URL dulu (lihat di bawah), simpan, render ulang.
 3. **Menu** (di Settings): tambah sampai 5, ganti nama, hapus. Menu terakhir tidak bisa dihapus karena harus selalu ada satu menu yang terbuka.
 4. Klik menu yang sedang terbuka tidak menutupnya.
 
@@ -116,6 +116,16 @@ Alurnya:
 - Parse dengan `new URL(input)`. Tolak kalau gagal di-parse.
 - Hanya terima protokol `http:` dan `https:`. Ini mencegah `javascript:` atau skema lain masuk ke `href`.
 - Isi nama ditampilkan dengan `textContent`, bukan `innerHTML`.
+- URL yang berisi username/password (`https://google.com@evil.com`) ditolak, karena tujuannya sebenarnya host setelah `@`. Panjang maksimal 2048 karakter.
+
+**Keamanan input (semua dicek ulang)**
+
+- **Teks** (nama shortcut maks 24, nama menu maks 12, nama file maks 80): karakter kontrol, karakter tak terlihat, dan karakter arah teks (misalnya U+202E yang membalik tampilan teks) dibuang lewat `cleanText()`. Semua teks tetap ditampilkan dengan `textContent`.
+- **Data tersimpan**: `menus` dari localStorage dicek ulang setiap halaman dibuka (`sanitizeMenus()`): maks 5 menu dan 8 shortcut, URL lewat `normalizeUrl()`, ikon lewat `safeIconUrl()` (hanya http/https atau `data:image/...` kecil). Entri yang tidak lolos dibuang, jadi data yang diubah dari luar tidak bisa memasukkan `javascript:` ke `href`.
+- **Gambar upload**: jenis file ditentukan dari isi byte pertamanya (magic bytes), bukan dari nama file atau tipe yang dilaporkan browser. Hanya PNG, JPEG, GIF, WebP, AVIF, dan BMP yang diterima, maks 25 MB. SVG dan HTML ditolak, karena SVG bisa berisi script yang jalan kalau gambarnya dibuka di tab sendiri. Blob disimpan ulang dengan tipe hasil deteksi, dan gambar dari IndexedDB dicek ulang sebelum ditampilkan.
+- **Halaman situs** untuk mencari ikon dibaca dengan `DOMParser`, yang tidak menjalankan script dan tidak memuat gambar; hanya atribut `href` ikon yang diambil.
+- **Content-Security-Policy** di `manifest.json`: `script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'`. Script inline dan script dari luar tidak bisa jalan.
+- Link shortcut dibuka dengan `rel="noopener noreferrer"`, dan ikon dimuat dengan `referrerPolicy: no-referrer`.
 
 ## Cara memasang (Chrome / Edge)
 

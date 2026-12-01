@@ -2,7 +2,17 @@
   "manifest_version": 3,
   "name": "Startpage",
   "version": "1.0.0",
-  "chrome_url_overrides": { "newtab": "index.html" },
-  "permissions": ["favicon", "unlimitedStorage"],
-  "host_permissions": ["<all_urls>"]
+  "chrome_url_overrides": {
+    "newtab": "index.html"
+  },
+  "permissions": [
+    "favicon",
+    "unlimitedStorage"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
+  }
 }
