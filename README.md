@@ -5,6 +5,7 @@ Halaman New Tab pribadi untuk browser. Fiturnya:
 1. **Foto** di samping menu, dipilih dari galeri foto yang pernah di-upload.
 2. **Background** halaman, dipilih dari tiga wallpaper bawaan bergaya pixel art monokrom (Night City, Ridges, Lighthouse; tidak bisa dihapus) atau galeri background yang pernah di-upload. **Night City** adalah background default. Pilihan tampil sebagai kartu besar dengan nama file di bawahnya dan tanda centang di kartu yang aktif.
 3. **Menu accordion** (maksimal 5 menu), masing-masing berisi maksimal 8 **shortcut link** yang bisa ditambah, diedit, dan dihapus. Selalu ada satu menu yang terbuka; menu paling kiri terbuka saat halaman dibuka.
+4. **Bookmarks bar** dari Brave, tampil sebagai deretan chip di bawah foto dan menu, selalu sinkron dengan bookmark bar di browser. Hanya folder yang tampil; isinya terbuka sebagai dropdown.
 
 Tombol pengaturan (ikon gear) muncul di atas foto saat foto di-hover atau difokus. Settings dibagi tiga kategori di sub menu sebelah kiri: **Photo** dan **Background** (upload atau pilih ulang gambar), serta **Menus** (tambah, ganti nama, hapus menu). Pindah kategori dengan klik atau tombol panah atas/bawah. Gambar yang di-upload tetap ada di galeri sampai dihapus lewat tombol X di thumbnail-nya (muncul saat hover atau fokus keyboard), atau sampai data situs/extension dihapus lewat pengaturan browser.
 
@@ -45,12 +46,12 @@ Empat file kerja plus folder `wallpapers/`. Wallpaper bawaan digambar sendiri (b
   "name": "Startpage",
   "version": "1.0.0",
   "chrome_url_overrides": { "newtab": "index.html" },
-  "permissions": ["favicon", "unlimitedStorage"],
+  "permissions": ["bookmarks", "favicon", "unlimitedStorage"],
   "host_permissions": ["<all_urls>"]
 }
 ```
 
-`unlimitedStorage` membuat data extension tidak ikut dihapus otomatis oleh browser saat ruang disk menipis. `host_permissions: <all_urls>` mengizinkan halaman membaca HTML situs lain (tanpa izin ini browser memblokir pembacaan lintas situs), dipakai untuk mengambil ikon shortcut. `favicon` dipakai sebagai cadangan lewat `/_favicon/` (ikon yang sudah disimpan browser) selama ikon dari situs belum didapat. Kalau halaman dibuka sebagai file biasa (bukan extension), pencarian ikon tidak jalan dan ikon diganti huruf pertama nama shortcut.
+`unlimitedStorage` membuat data extension tidak ikut dihapus otomatis oleh browser saat ruang disk menipis. `host_permissions: <all_urls>` mengizinkan halaman membaca HTML situs lain (tanpa izin ini browser memblokir pembacaan lintas situs), dipakai untuk mengambil ikon shortcut. `favicon` dipakai sebagai cadangan lewat `/_favicon/` (ikon yang sudah disimpan browser) selama ikon dari situs belum didapat. Kalau halaman dibuka sebagai file biasa (bukan extension), pencarian ikon tidak jalan dan ikon diganti huruf pertama nama shortcut. `bookmarks` dipakai untuk membaca bookmark bar (halaman tidak pernah mengubah bookmark).
 
 ### `index.html`
 
@@ -117,6 +118,15 @@ Alurnya:
 - Hanya terima protokol `http:` dan `https:`. Ini mencegah `javascript:` atau skema lain masuk ke `href`.
 - Isi nama ditampilkan dengan `textContent`, bukan `innerHTML`.
 - URL yang berisi username/password (`https://google.com@evil.com`) ditolak, karena tujuannya sebenarnya host setelah `@`. Panjang maksimal 2048 karakter.
+
+**Bookmarks bar**
+
+- Dibaca dengan `chrome.bookmarks.getTree()`; folder bookmark bar dicari lewat `folderType === "bookmarks-bar"` (cadangan: anak pertama dari root).
+- Hanya folder di bookmark bar yang tampil sebagai chip; link yang langsung ada di bar tidak ditampilkan. Link di dalam folder tetap muncul di dropdown-nya.
+- Hanya bookmark http/https yang ditampilkan (lewat `normalizeUrl()`), jadi bookmarklet `javascript:` dan link `brave://` dilewati. Judul dibersihkan dengan `cleanText()` dan ditampilkan sebagai teks.
+- Folder memakai Popover API (`popover="auto"`): tutup dengan Esc atau klik di luar. Posisi menempel ke tombolnya dengan CSS anchor positioning dan pindah ke atas kalau ruang di bawah tidak cukup. Subfolder tampil sebagai judul kecil di dalam dropdown (maks 3 tingkat).
+- Bar dirender ulang otomatis saat bookmark ditambah, dihapus, diubah, atau dipindah (`chrome.bookmarks.on*`).
+- Bar diposisikan absolute di bawah foto dan menu, jadi tidak menggeser posisi tengah halaman. Ikon diambil dari ikon yang disimpan browser (`/_favicon/`), monokrom seperti tile.
 
 **Keamanan input (semua dicek ulang)**
 

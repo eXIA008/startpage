@@ -162,16 +162,19 @@ async function deleteImage(kind, id) {
 async function refreshImages(kind) {
   const oldUrls = objectUrls[kind];
   objectUrls[kind] = [];
+  let url = null;
   try {
     const { list, selected } = await readImages(kind);
     const current = [...(kind === 'background' ? BUILTIN_BACKGROUNDS : []), ...list].find((img) => img.id === selected);
-    applyImage[kind](current && (current.src ?? trackUrl(kind, current.blob)), current?.src);
+    url = current && (current.src ?? trackUrl(kind, current.blob));
+    applyImage[kind](url, current?.src);
     renderGallery(kind, list, selected);
   } catch (err) {
     console.error(err);
     applyImage[kind](null);
   }
-  oldUrls.forEach((url) => URL.revokeObjectURL(url));
+  oldUrls.forEach((old) => URL.revokeObjectURL(old));
+  if (url) await Object.assign(new Image(), { src: url }).decode().catch(() => {});
 }
 
 let uploadKind = 'photo';
@@ -224,8 +227,10 @@ fileInput.addEventListener('change', async () => {
 });
 
 navigator.storage?.persist?.();
-refreshImages('photo');
-refreshImages('background');
+Promise.race([
+  Promise.all([refreshImages('photo'), refreshImages('background'), document.fonts.load('80px "Archivo Black"')]),
+  new Promise((resolve) => setTimeout(resolve, 800)),
+]).finally(() => document.body.classList.add('ready'));
 
 const APPS = {
   Classroom: 'https://classroom.google.com/',
@@ -388,16 +393,20 @@ function tileEl(shortcut, j) {
   const icon = li.querySelector('.tile-icon');
   const letter = shortcut.name.trim().charAt(0);
   const img = Object.assign(new Image(32, 32), { alt: '', referrerPolicy: 'no-referrer' });
-  const useBrowserIcon = () => browserIcon(shortcut.url).then((src) => {
-    if (src) img.src = src;
-    else icon.replaceChildren(letter);
-  });
+  const show = (src) => {
+    img.src = src;
+    icon.replaceChildren(img);
+  };
+  const useBrowserIcon = () => browserIcon(shortcut.url).then((src) => (src ? show(src) : icon.replaceChildren(letter)));
   img.onerror = () => {
     img.onerror = () => icon.replaceChildren(letter);
+    if (shortcut.icon && navigator.onLine) {
+      shortcut.icon = '';
+      save();
+    }
     useBrowserIcon();
   };
-  icon.append(img);
-  if (shortcut.icon) img.src = shortcut.icon;
+  if (shortcut.icon) show(shortcut.icon);
   else useBrowserIcon();
   return li;
 }
@@ -584,6 +593,76 @@ $('open-settings').addEventListener('click', () => {
   renderMenuList();
   settings.showModal();
 });
+
+const bookmarksBar = $('bookmarks');
+const FOLDER_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/></svg>';
+
+function bookmarkLink(node, className, depth = 0) {
+  const url = normalizeUrl(node.url ?? '');
+  if (!url) return null;
+  const label = cleanText(node.title, 80) || new URL(url).hostname;
+  const a = Object.assign(document.createElement('a'), { className, href: url, target: '_blank', rel: 'noopener noreferrer', title: label });
+  a.style.setProperty('--depth', depth);
+  const icon = Object.assign(document.createElement('span'), { className: 'bm-icon' });
+  browserIcon(url).then((src) => {
+    if (src) icon.append(Object.assign(new Image(16, 16), { src, alt: '' }));
+  });
+  a.append(icon, Object.assign(document.createElement('span'), { className: 'bm-title', textContent: label }));
+  return a;
+}
+
+function appendFolderItems(menu, children, depth) {
+  for (const child of children) {
+    if (child.children) {
+      if (depth >= 3) continue;
+      const heading = Object.assign(document.createElement('div'), { className: 'bm-heading', textContent: cleanText(child.title, 80) || 'Folder' });
+      heading.style.setProperty('--depth', depth);
+      menu.append(heading);
+      appendFolderItems(menu, child.children, depth + 1);
+    } else {
+      const link = bookmarkLink(child, 'bm-item', depth);
+      if (link) menu.append(link);
+    }
+  }
+}
+
+function bookmarkFolder(node, i) {
+  const label = cleanText(node.title, 80) || 'Folder';
+  const button = Object.assign(document.createElement('button'), { type: 'button', className: 'bm bm-folder', title: label });
+  button.innerHTML = FOLDER_ICON;
+  button.append(Object.assign(document.createElement('span'), { className: 'bm-title', textContent: label }));
+  const menu = Object.assign(document.createElement('div'), { className: 'bm-menu', id: `bm-menu-${i}`, popover: 'auto' });
+  menu.setAttribute('aria-label', label);
+  button.popoverTargetElement = menu;
+  button.style.setProperty('anchor-name', `--bm-${i}`);
+  menu.style.setProperty('position-anchor', `--bm-${i}`);
+  appendFolderItems(menu, node.children ?? [], 0);
+  if (!menu.childElementCount) menu.append(Object.assign(document.createElement('p'), { className: 'bm-empty', textContent: 'This folder is empty.' }));
+  return [button, menu];
+}
+
+async function renderBookmarks() {
+  try {
+    const [root] = await chrome.bookmarks.getTree();
+    const bar = root.children?.find((node) => node.folderType === 'bookmarks-bar') ?? root.children?.[0];
+    const parts = (bar?.children ?? []).flatMap((node, i) => (node.children ? bookmarkFolder(node, i) : []));
+    bookmarksBar.replaceChildren(...parts);
+    bookmarksBar.hidden = !parts.length;
+  } catch (err) {
+    console.error(err);
+    bookmarksBar.hidden = true;
+  }
+}
+
+if (globalThis.chrome?.bookmarks) {
+  let bookmarksTimer = 0;
+  const queueBookmarks = () => {
+    clearTimeout(bookmarksTimer);
+    bookmarksTimer = setTimeout(renderBookmarks, 150);
+  };
+  for (const event of ['onCreated', 'onRemoved', 'onChanged', 'onMoved', 'onChildrenReordered', 'onImportEnded']) chrome.bookmarks[event]?.addListener(queueBookmarks);
+  renderBookmarks();
+}
 
 renderMenus();
 document.fonts.ready.then(fitLabels);

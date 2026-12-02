@@ -6,6 +6,7 @@
     "newtab": "index.html"
   },
   "permissions": [
+    "bookmarks",
     "favicon",
     "unlimitedStorage"
   ],

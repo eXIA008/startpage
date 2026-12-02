@@ -1,5 +1,5 @@
 :root {
-  --bg-page: #e6e6e6;
+  --bg-page: #000;
   --panel: #000;
   --panel-active: #141414;
   --submenu: #0e0e0e;
@@ -21,7 +21,11 @@ body {
   place-items: center;
   background: var(--bg-page) url("wallpapers/night-city.png") center / cover no-repeat fixed;
   font-family: Inter, system-ui, sans-serif;
+  transition: opacity .15s;
 }
+
+html { background: #000; }
+body:not(.ready) { opacity: 0; }
 
 .pixel-bg { image-rendering: pixelated; }
 
@@ -30,6 +34,8 @@ button { font: inherit; cursor: pointer; }
 :focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 
 .home { display: flex; padding: 88px 24px; translate: 0 -3vh; }
+
+.stage { position: relative; display: flex; }
 
 .photo-block { position: relative; width: 300px; height: 513px; }
 .photo-block::before { content: ""; position: absolute; inset: -64px 0 100%; }
@@ -251,22 +257,27 @@ dialog::backdrop { background: rgb(0 0 0 / .5); }
 .settings-pane h3 { margin-top: 0; }
 
 dialog::-webkit-scrollbar,
-.settings-pane::-webkit-scrollbar { width: 8px; }
+.settings-pane::-webkit-scrollbar,
+.bm-menu::-webkit-scrollbar { width: 8px; }
 
 dialog::-webkit-scrollbar-track,
-.settings-pane::-webkit-scrollbar-track { background: var(--submenu); border-left: 1px solid var(--tile-border); }
+.settings-pane::-webkit-scrollbar-track,
+.bm-menu::-webkit-scrollbar-track { background: var(--submenu); border-left: 1px solid var(--tile-border); }
 
 dialog::-webkit-scrollbar-thumb,
-.settings-pane::-webkit-scrollbar-thumb { background: #666; }
+.settings-pane::-webkit-scrollbar-thumb,
+.bm-menu::-webkit-scrollbar-thumb { background: #666; }
 
 dialog::-webkit-scrollbar-thumb:hover,
-.settings-pane::-webkit-scrollbar-thumb:hover { background: var(--line); }
+.settings-pane::-webkit-scrollbar-thumb:hover,
+.bm-menu::-webkit-scrollbar-thumb:hover { background: var(--line); }
 
 dialog::-webkit-scrollbar-thumb:active,
-.settings-pane::-webkit-scrollbar-thumb:active { background: var(--text); }
+.settings-pane::-webkit-scrollbar-thumb:active,
+.bm-menu::-webkit-scrollbar-thumb:active { background: var(--text); }
 
 @supports not selector(::-webkit-scrollbar) {
-  dialog, .settings-pane { scrollbar-width: thin; scrollbar-color: #666 var(--submenu); }
+  dialog, .settings-pane, .bm-menu { scrollbar-width: thin; scrollbar-color: #666 var(--submenu); }
 }
 
 @media (max-width: 640px) {
@@ -392,6 +403,87 @@ dialog input:focus-visible { outline-offset: 0; }
 .thumb-delete:hover { background: var(--text); color: var(--panel); }
 .thumb-item:hover .thumb-delete,
 .thumb-item:focus-within .thumb-delete { opacity: 1; }
+
+.bookmarks {
+  position: absolute;
+  top: calc(100% + 20px);
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.bm {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 180px;
+  height: 34px;
+  padding: 0 12px;
+  border: 2px solid var(--text);
+  background: var(--panel);
+  color: var(--text);
+  font: 400 10px/1 "Archivo Black", sans-serif;
+  letter-spacing: .02em;
+  text-transform: uppercase;
+  text-decoration: none;
+  transition: background .15s, color .15s;
+}
+
+.bm:hover,
+.bm-folder:has(+ .bm-menu:popover-open) { background: var(--text); color: var(--panel); }
+.bm:active { background: var(--line); }
+.bm svg { flex: none; }
+.bm-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.bm-icon { display: grid; flex: none; place-items: center; }
+.bm-icon:empty { display: none; }
+.bm-icon img { display: block; width: 16px; height: 16px; object-fit: contain; filter: grayscale(1) invert(1) brightness(1.35); transition: filter .15s; }
+.bm:hover .bm-icon img,
+.bm-item:hover .bm-icon img { filter: grayscale(1) brightness(.85); }
+
+.bm-menu {
+  inset: auto;
+  margin: 6px 0;
+  position-area: bottom span-right;
+  position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  min-width: 220px;
+  max-width: 320px;
+  max-height: min(60vh, 420px);
+  padding: 6px 0;
+  overflow-y: auto;
+  border: 2px solid var(--text);
+  background: var(--panel);
+  color: var(--text);
+}
+
+.bm-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px 9px calc(12px + var(--depth, 0) * 14px);
+  color: var(--text);
+  font: 400 10px/1.3 "Archivo Black", sans-serif;
+  letter-spacing: .02em;
+  text-transform: uppercase;
+  text-decoration: none;
+}
+
+.bm-item:hover { background: var(--text); color: var(--panel); }
+.bm-item:focus-visible { outline-offset: -4px; }
+
+.bm-heading {
+  padding: 10px 12px 4px calc(12px + var(--depth, 0) * 14px);
+  color: var(--line);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+
+.bm-empty { margin: 0; padding: 9px 12px; color: var(--line); font-size: 11px; }
 
 [hidden] { display: none !important; }
 
