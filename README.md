@@ -34,7 +34,7 @@ startpage/
 └── README.md
 ```
 
-Empat file kerja plus folder `wallpapers/`. Wallpaper bawaan digambar sendiri (bukan hasil unduhan), jadi aman di-commit. Dipilih sebagai id `builtin:<nama>` di `kv.background`, dan ditampilkan dengan `image-rendering: pixelated` supaya tepi pixel tetap tajam di ukuran layar apa pun. Tambah folder lain hanya kalau isinya memang bertambah.
+Empat file kerja plus folder `wallpapers/`. Wallpaper bawaan digambar sendiri (bukan hasil unduhan), jadi aman di-commit. Dipilih sebagai id `builtin:<nama>` di `kv.background`, dan ditampilkan dengan `image-rendering: pixelated` supaya tepi pixel tetap tajam di ukuran layar apa pun. Properti itu diturunkan ke elemen anak, jadi semua elemen di dalam `body` dikembalikan ke `auto`: foto, ikon, dan upload tetap halus. Tambah folder lain hanya kalau isinya memang bertambah.
 
 ## Isi tiap file
 

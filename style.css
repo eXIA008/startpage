@@ -7,7 +7,6 @@
   --tile-border: #333;
   --line: #a6a6a6;
   --text: #fff;
-  --icon-ui: #111;
   --outline: 3px solid #fff;
   --ease: cubic-bezier(.4, 0, .2, 1);
 }
@@ -28,12 +27,13 @@ html { background: #000; }
 body:not(.ready) { opacity: 0; }
 
 .pixel-bg { image-rendering: pixelated; }
+.pixel-bg * { image-rendering: auto; }
 
 button { font: inherit; cursor: pointer; }
 
 :focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 
-.home { display: flex; padding: 88px 24px; translate: 0 -3vh; }
+.home { display: flex; padding: 88px 24px calc(88px + round(6vh, 1px)); }
 
 .stage { position: relative; display: flex; }
 
@@ -67,16 +67,20 @@ button { font: inherit; cursor: pointer; }
   left: 0;
   width: 44px;
   height: 44px;
-  padding: 8px;
-  border: 0;
-  background: var(--bg-page);
-  color: var(--icon-ui);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 2px solid var(--text);
+  background: var(--panel);
+  color: var(--text);
   opacity: 0;
   transform: translateY(64px);
-  transition: transform .3s var(--ease), opacity .3s var(--ease);
+  transition: transform .3s var(--ease), opacity .3s var(--ease), background-color .15s, color .15s;
 }
 
-.gear:focus-visible { outline-color: var(--icon-ui); }
+.gear svg { width: 24px; height: 24px; }
+.gear:hover { background: var(--text); color: var(--panel); }
+.gear:active { background: var(--line); }
 
 .photo-block:hover .gear,
 .photo-block:focus-within .gear { opacity: 1; transform: none; }
