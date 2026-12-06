@@ -331,6 +331,21 @@ dialog input:focus-visible { outline-offset: 0; }
 .menu-list li { display: flex; gap: 8px; }
 .menu-list input { margin: 0; }
 
+.bm-edit-list { display: grid; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+.bm-edit-tree { gap: 12px; margin-top: 16px; }
+.bm-edit-group { padding: 12px; border: 2px solid var(--tile-border); }
+.bm-edit-group .bm-edit-group { padding: 0 0 0 12px; border: 0; border-left: 1px solid var(--tile-border); }
+.bm-edit-row { display: grid; grid-template-columns: 1fr 1.4fr auto; gap: 8px; align-items: end; }
+.bm-edit-head { grid-template-columns: 1fr auto; }
+.bm-edit-head input { font-weight: 500; }
+.bm-edit-row label { margin: 0; }
+.bm-edit-group > .note { margin-top: 8px; }
+
+@media (max-width: 640px) {
+  .bm-edit-row, .bm-edit-head { grid-template-columns: 1fr; }
+  .bm-edit-row .btn { justify-self: start; }
+}
+
 .note { margin: 8px 0 0; color: var(--line); font-size: 11px; }
 
 .gallery {

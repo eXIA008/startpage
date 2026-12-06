@@ -7,7 +7,7 @@ Halaman New Tab pribadi untuk browser. Fiturnya:
 3. **Menu accordion** (maksimal 5 menu), masing-masing berisi maksimal 8 **shortcut link** yang bisa ditambah, diedit, dan dihapus. Selalu ada satu menu yang terbuka; menu paling kiri terbuka saat halaman dibuka.
 4. **Bookmarks bar** dari Brave, tampil sebagai deretan chip di bawah foto dan menu, selalu sinkron dengan bookmark bar di browser. Hanya folder yang tampil; isinya terbuka sebagai dropdown.
 
-Tombol pengaturan (ikon gear) muncul di atas foto saat foto di-hover atau difokus. Settings dibagi tiga kategori di sub menu sebelah kiri: **Photo** dan **Background** (upload atau pilih ulang gambar), serta **Menus** (tambah, ganti nama, hapus menu). Pindah kategori dengan klik atau tombol panah atas/bawah. Gambar yang di-upload tetap ada di galeri sampai dihapus lewat tombol X di thumbnail-nya (muncul saat hover atau fokus keyboard), atau sampai data situs/extension dihapus lewat pengaturan browser.
+Tombol pengaturan (ikon gear) muncul di atas foto saat foto di-hover atau difokus. Settings dibagi empat kategori di sub menu sebelah kiri: **Photo** dan **Background** (upload atau pilih ulang gambar), **Menus** (tambah, ganti nama, hapus menu), serta **Bookmarks** (ganti nama atau hapus folder bookmark bar beserta isinya, ganti nama, link, atau hapus bookmark di dalamnya). Pindah kategori dengan klik atau tombol panah atas/bawah. Gambar yang di-upload tetap ada di galeri sampai dihapus lewat tombol X di thumbnail-nya (muncul saat hover atau fokus keyboard), atau sampai data situs/extension dihapus lewat pengaturan browser.
 
 ## Tech stack
 
@@ -51,7 +51,7 @@ Empat file kerja plus folder `wallpapers/`. Wallpaper bawaan digambar sendiri (b
 }
 ```
 
-`unlimitedStorage` membuat data extension tidak ikut dihapus otomatis oleh browser saat ruang disk menipis. `host_permissions: <all_urls>` mengizinkan halaman membaca HTML situs lain (tanpa izin ini browser memblokir pembacaan lintas situs), dipakai untuk mengambil ikon shortcut. `favicon` dipakai sebagai cadangan lewat `/_favicon/` (ikon yang sudah disimpan browser) selama ikon dari situs belum didapat. Kalau halaman dibuka sebagai file biasa (bukan extension), pencarian ikon tidak jalan dan ikon diganti huruf pertama nama shortcut. `bookmarks` dipakai untuk membaca bookmark bar (halaman tidak pernah mengubah bookmark).
+`unlimitedStorage` membuat data extension tidak ikut dihapus otomatis oleh browser saat ruang disk menipis. `host_permissions: <all_urls>` mengizinkan halaman membaca HTML situs lain (tanpa izin ini browser memblokir pembacaan lintas situs), dipakai untuk mengambil ikon shortcut. `favicon` dipakai sebagai cadangan lewat `/_favicon/` (ikon yang sudah disimpan browser) selama ikon dari situs belum didapat. Kalau halaman dibuka sebagai file biasa (bukan extension), pencarian ikon tidak jalan dan ikon diganti huruf pertama nama shortcut. `bookmarks` dipakai untuk membaca bookmark bar dan, lewat Settings > Bookmarks, mengubah atau menghapus folder dan bookmark di dalamnya. Halaman tidak pernah mengubah bookmark tanpa aksi dari pengguna.
 
 ### `index.html`
 
@@ -126,6 +126,7 @@ Alurnya:
 - Hanya bookmark http/https yang ditampilkan (lewat `normalizeUrl()`), jadi bookmarklet `javascript:` dan link `brave://` dilewati. Judul dibersihkan dengan `cleanText()` dan ditampilkan sebagai teks.
 - Folder memakai Popover API (`popover="auto"`): tutup dengan Esc atau klik di luar. Posisi menempel ke tombolnya dengan CSS anchor positioning dan pindah ke atas kalau ruang di bawah tidak cukup. Subfolder tampil sebagai judul kecil di dalam dropdown (maks 3 tingkat).
 - Bar dirender ulang otomatis saat bookmark ditambah, dihapus, diubah, atau dipindah (`chrome.bookmarks.on*`).
+- Settings > Bookmarks menampilkan folder bookmark bar (subfolder bertingkat, link lepas di bar tidak ikut). Nama folder/bookmark dan link disimpan dengan `chrome.bookmarks.update()` saat Enter ditekan atau field ditinggalkan; nama dibersihkan dengan `cleanText()` (kosong = kembali ke nama lama), link harus lolos `normalizeUrl()`. Hapus memakai `remove()` untuk bookmark dan `removeTree()` untuk folder, selalu lewat konfirmasi yang menyebut jumlah bookmark di dalam folder. Semua perubahan langsung terlihat di bookmark bar browser. Daftar ikut diperbarui saat bookmark berubah dari luar, kecuali field yang sedang diketik dan belum disimpan.
 - Bar diposisikan absolute di bawah foto dan menu, jadi tidak menggeser posisi tengah halaman. Ikon diambil dari ikon yang disimpan browser (`/_favicon/`), monokrom seperti tile.
 
 **Keamanan input (semua dicek ulang)**

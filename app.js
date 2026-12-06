@@ -591,6 +591,7 @@ settings.querySelector('[role="tablist"]').addEventListener('keydown', (e) => {
 
 $('open-settings').addEventListener('click', () => {
   renderMenuList();
+  renderBookmarkEditor();
   settings.showModal();
 });
 
@@ -641,10 +642,14 @@ function bookmarkFolder(node, i) {
   return [button, menu];
 }
 
+async function bookmarksBarNode() {
+  const [root] = await chrome.bookmarks.getTree();
+  return root.children?.find((node) => node.folderType === 'bookmarks-bar') ?? root.children?.[0];
+}
+
 async function renderBookmarks() {
   try {
-    const [root] = await chrome.bookmarks.getTree();
-    const bar = root.children?.find((node) => node.folderType === 'bookmarks-bar') ?? root.children?.[0];
+    const bar = await bookmarksBarNode();
     const parts = (bar?.children ?? []).flatMap((node, i) => (node.children ? bookmarkFolder(node, i) : []));
     bookmarksBar.replaceChildren(...parts);
     bookmarksBar.hidden = !parts.length;
@@ -654,11 +659,114 @@ async function renderBookmarks() {
   }
 }
 
+const bmEditor = $('bm-editor');
+const editorNote = (text) => Object.assign(document.createElement('p'), { className: 'note', textContent: text });
+const countBookmarks = (node) => node.children.reduce((n, child) => n + (child.children ? countBookmarks(child) : 1), 0);
+
+function saveBookmark(id, changes) {
+  chrome.bookmarks.update(id, changes).catch((err) => alert(`The bookmark could not be saved: ${err?.message ?? err}`));
+}
+
+function editorField(labelText, value, max, key, commit) {
+  const label = document.createElement('label');
+  const input = Object.assign(document.createElement('input'), { defaultValue: value, maxLength: max, autocomplete: 'off', spellcheck: false });
+  input.dataset.key = key;
+  input.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    commit(input);
+  });
+  input.addEventListener('change', () => commit(input));
+  label.append(labelText, input);
+  return label;
+}
+
+function commitTitle(node, input) {
+  const title = cleanText(input.value, 200);
+  input.defaultValue = input.value = title || input.defaultValue;
+  if (title && title !== node.title) saveBookmark(node.id, { title });
+}
+
+function commitUrl(node, input) {
+  const url = normalizeUrl(input.value);
+  input.setCustomValidity(url ? '' : 'Enter a valid http or https link.');
+  if (!url) return input.reportValidity();
+  input.defaultValue = input.value = url;
+  if (url !== node.url) saveBookmark(node.id, { url });
+}
+
+function editorDelete(node, name) {
+  const del = Object.assign(document.createElement('button'), { type: 'button', className: 'btn', textContent: 'Delete' });
+  del.dataset.key = `${node.id}:delete`;
+  del.setAttribute('aria-label', `Delete ${name}`);
+  del.addEventListener('click', async () => {
+    const n = node.children ? countBookmarks(node) : 0;
+    const question = node.children
+      ? `Delete the folder "${name}"${n ? ` and its ${n} bookmark${n > 1 ? 's' : ''}` : ''}? It is also removed from your browser's bookmarks bar.`
+      : `Delete the bookmark "${name}"? It is also removed from your browser's bookmarks.`;
+    if (!confirm(question)) return;
+    try {
+      await (node.children ? chrome.bookmarks.removeTree(node.id) : chrome.bookmarks.remove(node.id));
+    } catch (err) {
+      alert(`That could not be deleted: ${err?.message ?? err}`);
+    }
+  });
+  return del;
+}
+
+function editorLink(node) {
+  const name = cleanText(node.title, 200) || node.url;
+  const row = Object.assign(document.createElement('li'), { className: 'bm-edit-row' });
+  row.append(
+    editorField('Name', cleanText(node.title, 200), 200, `${node.id}:title`, (input) => commitTitle(node, input)),
+    editorField('Link', node.url, 2048, `${node.id}:url`, (input) => commitUrl(node, input)),
+    editorDelete(node, name),
+  );
+  return row;
+}
+
+function editorFolder(node) {
+  const name = cleanText(node.title, 200) || 'Folder';
+  const group = Object.assign(document.createElement('li'), { className: 'bm-edit-group' });
+  const head = Object.assign(document.createElement('div'), { className: 'bm-edit-row bm-edit-head' });
+  head.append(editorField('Folder', cleanText(node.title, 200), 200, `${node.id}:title`, (input) => commitTitle(node, input)), editorDelete(node, name));
+  const list = Object.assign(document.createElement('ol'), { className: 'bm-edit-list' });
+  list.append(...node.children.map((child) => (child.children ? editorFolder(child) : editorLink(child))));
+  group.append(head, node.children.length ? list : editorNote('This folder is empty.'));
+  return group;
+}
+
+async function renderBookmarkEditor() {
+  if (!globalThis.chrome?.bookmarks) {
+    bmEditor.replaceChildren(editorNote('Bookmarks can only be edited when the startpage runs as the browser extension.'));
+    return;
+  }
+  const active = bmEditor.contains(document.activeElement) ? document.activeElement : null;
+  if (active?.tagName === 'INPUT' && active.value !== active.defaultValue) return;
+  try {
+    const folders = ((await bookmarksBarNode())?.children ?? []).filter((node) => node.children);
+    const tree = Object.assign(document.createElement('ol'), { className: 'bm-edit-list bm-edit-tree' });
+    tree.append(...folders.map(editorFolder));
+    bmEditor.replaceChildren(folders.length ? tree : editorNote('Your bookmarks bar has no folders. Folders you add in the browser show up here.'));
+  } catch (err) {
+    console.error(err);
+    bmEditor.replaceChildren(editorNote('Bookmarks could not be loaded. Close Settings and open it again to retry.'));
+  }
+  if (!active) return;
+  const next = bmEditor.querySelector(`[data-key="${active.dataset.key}"]`);
+  if (!next) return $('tab-bookmarks').focus();
+  next.focus();
+  if (active.tagName === 'INPUT') next.setSelectionRange(active.selectionStart, active.selectionEnd);
+}
+
 if (globalThis.chrome?.bookmarks) {
   let bookmarksTimer = 0;
   const queueBookmarks = () => {
     clearTimeout(bookmarksTimer);
-    bookmarksTimer = setTimeout(renderBookmarks, 150);
+    bookmarksTimer = setTimeout(() => {
+      renderBookmarks();
+      if (settings.open) renderBookmarkEditor();
+    }, 150);
   };
   for (const event of ['onCreated', 'onRemoved', 'onChanged', 'onMoved', 'onChildrenReordered', 'onImportEnded']) chrome.bookmarks[event]?.addListener(queueBookmarks);
   renderBookmarks();
