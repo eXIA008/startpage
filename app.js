@@ -663,7 +663,7 @@ function bookmarkFolder(node, i) {
 
 async function bookmarksBarNode() {
   const [root] = await chrome.bookmarks.getTree();
-  return root.children?.find((node) => node.folderType === 'bookmarks-bar') ?? root.children?.[0];
+  return root.children?.find((node) => node.folderType === 'bookmarks-bar' || node.id === 'toolbar_____') ?? root.children?.[0];
 }
 
 async function renderBookmarks() {
@@ -750,14 +750,15 @@ function editorFolder(node) {
   const head = Object.assign(document.createElement('div'), { className: 'bm-edit-row bm-edit-head' });
   head.append(editorField('Folder', cleanText(node.title, 200), 200, `${node.id}:title`, (input) => commitTitle(node, input)), editorDelete(node, name));
   const list = Object.assign(document.createElement('ol'), { className: 'bm-edit-list' });
-  list.append(...node.children.map((child) => (child.children ? editorFolder(child) : editorLink(child))));
-  group.append(head, node.children.length ? list : editorNote('This folder is empty.'));
+  const items = node.children.filter((child) => child.children || child.url);
+  list.append(...items.map((child) => (child.children ? editorFolder(child) : editorLink(child))));
+  group.append(head, items.length ? list : editorNote('This folder is empty.'));
   return group;
 }
 
 async function renderBookmarkEditor() {
   if (!globalThis.chrome?.bookmarks) {
-    bmEditor.replaceChildren(editorNote('Bookmarks can only be edited when the startpage runs as the browser extension.'));
+    bmEditor.replaceChildren(editorNote(isExtension ? 'This browser does not let extensions read bookmarks.' : 'Bookmarks can only be edited when the startpage runs as the browser extension.'));
     return;
   }
   if (hasUnsavedInput(bmEditor)) return;

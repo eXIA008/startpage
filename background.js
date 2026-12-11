@@ -105,14 +105,16 @@ const queue = () => {
   }, 400);
 };
 
-for (const event of ['onCreated', 'onUpdated', 'onRemoved', 'onMoved']) chrome.tabGroups[event].addListener(queue);
-for (const event of ['onCreated', 'onAttached', 'onDetached', 'onMoved', 'onReplaced']) chrome.tabs[event].addListener(queue);
-chrome.tabs.onRemoved.addListener((tabId, info) => {
-  if (!info.isWindowClosing) queue();
-});
-chrome.tabs.onUpdated.addListener((tabId, info) => {
-  if ('title' in info || 'url' in info || 'groupId' in info) queue();
-});
-chrome.runtime.onStartup.addListener(queue);
-chrome.runtime.onInstalled.addListener(queue);
-queue();
+if (globalThis.chrome?.tabGroups) {
+  for (const event of ['onCreated', 'onUpdated', 'onRemoved', 'onMoved']) chrome.tabGroups[event].addListener(queue);
+  for (const event of ['onCreated', 'onAttached', 'onDetached', 'onMoved', 'onReplaced']) chrome.tabs[event].addListener(queue);
+  chrome.tabs.onRemoved.addListener((tabId, info) => {
+    if (!info.isWindowClosing) queue();
+  });
+  chrome.tabs.onUpdated.addListener((tabId, info) => {
+    if ('title' in info || 'url' in info || 'groupId' in info) queue();
+  });
+  chrome.runtime.onStartup.addListener(queue);
+  chrome.runtime.onInstalled.addListener(queue);
+  queue();
+}
