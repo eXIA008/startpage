@@ -5,9 +5,14 @@
   "chrome_url_overrides": {
     "newtab": "index.html"
   },
+  "background": {
+    "service_worker": "background.js"
+  },
   "permissions": [
     "bookmarks",
     "favicon",
+    "storage",
+    "tabGroups",
     "unlimitedStorage"
   ],
   "host_permissions": [

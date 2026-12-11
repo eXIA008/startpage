@@ -596,6 +596,25 @@ $('open-settings').addEventListener('click', () => {
 });
 
 const bookmarksBar = $('bookmarks');
+const bookmarkFolders = $('bookmark-folders');
+const updateBarVisibility = () => {
+  bookmarksBar.hidden = !bookmarksBar.querySelector('.bm');
+};
+
+function hasUnsavedInput(container) {
+  const active = document.activeElement;
+  return container.contains(active) && active.tagName === 'INPUT' && active.value !== active.defaultValue;
+}
+
+function replaceKeepingFocus(container, nodes, fallback) {
+  const active = container.contains(document.activeElement) ? document.activeElement : null;
+  container.replaceChildren(...nodes);
+  if (!active) return;
+  const next = active.dataset.key && container.querySelector(`[data-key="${active.dataset.key}"]`);
+  if (!next) return fallback.focus();
+  next.focus();
+  if (active.tagName === 'INPUT') next.setSelectionRange(active.selectionStart, active.selectionEnd);
+}
 const FOLDER_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/></svg>';
 
 function bookmarkLink(node, className, depth = 0) {
@@ -651,12 +670,12 @@ async function renderBookmarks() {
   try {
     const bar = await bookmarksBarNode();
     const parts = (bar?.children ?? []).flatMap((node, i) => (node.children ? bookmarkFolder(node, i) : []));
-    bookmarksBar.replaceChildren(...parts);
-    bookmarksBar.hidden = !parts.length;
+    bookmarkFolders.replaceChildren(...parts);
   } catch (err) {
     console.error(err);
-    bookmarksBar.hidden = true;
+    bookmarkFolders.replaceChildren();
   }
+  updateBarVisibility();
 }
 
 const bmEditor = $('bm-editor');
@@ -741,22 +760,256 @@ async function renderBookmarkEditor() {
     bmEditor.replaceChildren(editorNote('Bookmarks can only be edited when the startpage runs as the browser extension.'));
     return;
   }
-  const active = bmEditor.contains(document.activeElement) ? document.activeElement : null;
-  if (active?.tagName === 'INPUT' && active.value !== active.defaultValue) return;
+  if (hasUnsavedInput(bmEditor)) return;
+  let content;
   try {
     const folders = ((await bookmarksBarNode())?.children ?? []).filter((node) => node.children);
     const tree = Object.assign(document.createElement('ol'), { className: 'bm-edit-list bm-edit-tree' });
     tree.append(...folders.map(editorFolder));
-    bmEditor.replaceChildren(folders.length ? tree : editorNote('Your bookmarks bar has no folders. Folders you add in the browser show up here.'));
+    content = folders.length ? tree : editorNote('Your bookmarks bar has no folders. Folders you add in the browser show up here.');
   } catch (err) {
     console.error(err);
-    bmEditor.replaceChildren(editorNote('Bookmarks could not be loaded. Close Settings and open it again to retry.'));
+    content = editorNote('Bookmarks could not be loaded. Close Settings and open it again to retry.');
   }
-  if (!active) return;
-  const next = bmEditor.querySelector(`[data-key="${active.dataset.key}"]`);
-  if (!next) return $('tab-bookmarks').focus();
-  next.focus();
-  if (active.tagName === 'INPUT') next.setSelectionRange(active.selectionStart, active.selectionEnd);
+  if (!hasUnsavedInput(bmEditor)) replaceKeepingFocus(bmEditor, [content], $('tab-bookmarks'));
+}
+
+const TAB_GROUP_COLOURS = {
+  grey: '#bdc1c6', blue: '#8ab4f8', red: '#f28b82', yellow: '#fdd663', green: '#81c995',
+  pink: '#ff8bcb', purple: '#d7aefb', cyan: '#78d9ec', orange: '#fcad70',
+};
+const TAB_GROUPS_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="14" height="12"/><path d="M7 4h14v12"/></svg>';
+const tabGroupsSlot = $('tab-groups-slot');
+let tabGroupsButton = null;
+let tabGroupsMenu = null;
+let tabGroupsCount = null;
+
+const tabGroupsFailed = (err) => alert(`The tab group could not be changed: ${err?.message ?? err}`);
+const menuNote = (text) => Object.assign(document.createElement('p'), { className: 'bm-empty', textContent: text });
+
+function tabGroupAction(text, key, label, run) {
+  const button = Object.assign(document.createElement('button'), { type: 'button', className: 'btn', textContent: text });
+  button.dataset.key = key;
+  button.setAttribute('aria-label', label);
+  button.addEventListener('click', () => Promise.resolve().then(run).catch(tabGroupsFailed));
+  return button;
+}
+
+function tabGroupTab(tab) {
+  const label = cleanText(tab.title, 120) || 'Untitled tab';
+  const li = document.createElement('li');
+  const button = Object.assign(document.createElement('button'), { type: 'button', className: 'bm-item tg-tab', title: label });
+  button.dataset.key = `tab:${tab.id}`;
+  const icon = Object.assign(document.createElement('span'), { className: 'bm-icon' });
+  const pageUrl = normalizeUrl(tab.url ?? '');
+  if (pageUrl) browserIcon(pageUrl).then((src) => src && icon.append(Object.assign(new Image(16, 16), { src, alt: '' })));
+  button.append(icon, Object.assign(document.createElement('span'), { className: 'bm-title', textContent: label }));
+  button.addEventListener('click', () => chrome.tabs.update(tab.id, { active: true })
+    .then(() => chrome.windows.update(tab.windowId, { focused: true }))
+    .catch((err) => alert(`That tab could not be opened: ${err?.message ?? err}`)));
+  li.append(button);
+  return li;
+}
+
+const MORE_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>';
+const SAVED_KEY = /^[\w-]{1,64}$/;
+const expandedGroups = new Set();
+const tabCount = (n) => `${n} tab${n === 1 ? '' : 's'}`;
+
+function tabGroupRow({ rowKey, title, color, count, open, activate, manage }) {
+  const label = title || tabCount(count);
+  const meta = open ? `${tabCount(count)} · open` : tabCount(count);
+  const row = Object.assign(document.createElement('li'), { className: 'tg-row' });
+  row.style.setProperty('--tg', TAB_GROUP_COLOURS[color] ?? TAB_GROUP_COLOURS.grey);
+
+  const main = Object.assign(document.createElement('button'), { type: 'button', className: 'tg-main' });
+  main.dataset.key = `${rowKey}:main`;
+  main.setAttribute('aria-label', `${open ? 'Go to' : 'Reopen'} ${label}, ${meta}`);
+  main.append(
+    Object.assign(document.createElement('span'), { className: 'tg-swatch' }),
+    Object.assign(document.createElement('span'), { className: 'tg-name', textContent: label }),
+    Object.assign(document.createElement('span'), { className: 'tg-meta', textContent: meta }),
+  );
+  main.addEventListener('click', () => Promise.resolve().then(activate).catch(tabGroupsFailed));
+
+  const panel = Object.assign(document.createElement('div'), { className: 'tg-manage', id: `tg-manage-${rowKey}`, hidden: !expandedGroups.has(rowKey) });
+  panel.append(...manage());
+  const more = Object.assign(document.createElement('button'), { type: 'button', className: 'tg-more' });
+  more.innerHTML = MORE_ICON;
+  more.dataset.key = `${rowKey}:more`;
+  more.setAttribute('aria-label', `Manage ${label}`);
+  more.setAttribute('aria-controls', panel.id);
+  more.setAttribute('aria-expanded', !panel.hidden);
+  more.addEventListener('click', () => {
+    panel.hidden = !panel.hidden;
+    more.setAttribute('aria-expanded', !panel.hidden);
+    if (panel.hidden) expandedGroups.delete(rowKey);
+    else expandedGroups.add(rowKey);
+  });
+
+  const line = Object.assign(document.createElement('div'), { className: 'tg-line' });
+  line.append(main, more);
+  row.append(line, panel);
+  return row;
+}
+
+function openGroupRow(group, tabs, key) {
+  const name = cleanText(group.title, 80);
+  const shownName = name || tabCount(tabs.length);
+  return tabGroupRow({
+    rowKey: `g${group.id}`,
+    title: name,
+    color: group.color,
+    count: tabs.length,
+    open: true,
+    activate: () => chrome.tabs.update(tabs[0].id, { active: true }).then(() => chrome.windows.update(tabs[0].windowId, { focused: true })),
+    manage: () => openGroupManager(group, tabs, name, shownName, key),
+  });
+}
+
+function savedGroupRow(entry) {
+  const name = cleanText(entry.title, 80);
+  const tabs = (Array.isArray(entry.tabs) ? entry.tabs : [])
+    .map((tab) => ({ title: cleanText(tab?.title, 120), url: normalizeUrl(typeof tab?.url === 'string' ? tab.url : '') }))
+    .filter((tab) => tab.url);
+  const shownName = name || tabCount(tabs.length);
+  const color = TAB_GROUP_COLOURS[entry.color] ? entry.color : 'grey';
+  const reopen = () => reopenGroup(entry.key, name, color, tabs);
+  return tabGroupRow({
+    rowKey: `s${entry.key}`,
+    title: name,
+    color,
+    count: tabs.length,
+    open: false,
+    activate: reopen,
+    manage: () => {
+      const list = Object.assign(document.createElement('ul'), { className: 'tg-saved-tabs' });
+      list.append(...tabs.map((tab) => Object.assign(document.createElement('li'), { textContent: tab.title || new URL(tab.url).hostname, title: tab.url })));
+      const actions = Object.assign(document.createElement('div'), { className: 'tg-actions' });
+      actions.append(
+        Object.assign(document.createElement('span'), { className: 'tg-count', textContent: 'Closed' }),
+        tabGroupAction('Reopen', `s${entry.key}:reopen`, `Reopen ${shownName}`, reopen),
+        tabGroupAction('Forget', `s${entry.key}:forget`, `Forget ${shownName}`,
+          () => confirm(`Forget the closed group "${shownName}"? It is removed from this list. Its tabs are not affected.`) && chrome.storage.local.remove(`group:${entry.key}`)),
+      );
+      return [list, actions];
+    },
+  });
+}
+
+async function reopenGroup(key, title, color, tabs) {
+  if (!tabs.length) {
+    alert('This group has no web pages to reopen.');
+    return;
+  }
+  const { windowId } = await chrome.tabs.getCurrent();
+  const ids = [];
+  for (const tab of tabs) ids.push((await chrome.tabs.create({ url: tab.url, windowId, active: false })).id);
+  const groupId = await chrome.tabs.group({ tabIds: ids, createProperties: { windowId } });
+  await chrome.storage.session.set({ [`claim:${groupId}`]: key });
+  await chrome.tabGroups.update(groupId, { title, color });
+  await chrome.tabs.update(ids[0], { active: true });
+}
+
+function openGroupManager(group, tabs, name, shownName, key) {
+  const nameField = editorField('Name', name, 80, `${group.id}:title`, (input) => {
+    const title = cleanText(input.value, 80);
+    input.defaultValue = input.value = title;
+    if (title !== name) chrome.tabGroups.update(group.id, { title }).catch(tabGroupsFailed);
+  });
+  nameField.querySelector('input').placeholder = 'Unnamed group';
+
+  const colourField = document.createElement('label');
+  const select = document.createElement('select');
+  select.dataset.key = `${group.id}:color`;
+  select.append(...Object.keys(TAB_GROUP_COLOURS).map((colour) => new Option(colour[0].toUpperCase() + colour.slice(1), colour)));
+  select.value = group.color;
+  select.addEventListener('change', () => chrome.tabGroups.update(group.id, { color: select.value }).catch(tabGroupsFailed));
+  colourField.append('Colour', select);
+
+  const head = Object.assign(document.createElement('div'), { className: 'tg-head' });
+  head.append(nameField, colourField);
+
+  const ids = tabs.map((tab) => tab.id);
+  const actions = Object.assign(document.createElement('div'), { className: 'tg-actions' });
+  actions.append(
+    Object.assign(document.createElement('span'), { className: 'tg-count', textContent: 'Open' }),
+    tabGroupAction(group.collapsed ? 'Expand' : 'Collapse', `${group.id}:collapse`, `${group.collapsed ? 'Expand' : 'Collapse'} ${shownName}`,
+      () => chrome.tabGroups.update(group.id, { collapsed: !group.collapsed })),
+    tabGroupAction('Ungroup', `${group.id}:ungroup`, `Ungroup ${shownName}`, () => chrome.tabs.ungroup(ids)),
+    tabGroupAction('Close', `${group.id}:close`, `Close ${shownName}`,
+      () => confirm(`Close the group "${shownName}" and its ${tabCount(ids.length)}? It stays in this list so you can reopen it.`) && chrome.tabs.remove(ids)),
+    tabGroupAction('Delete', `${group.id}:delete`, `Delete ${shownName}`, async () => {
+      if (!confirm(`Delete the group "${shownName}"? Its ${tabCount(ids.length)} close and it is removed from this list.`)) return;
+      await chrome.tabs.remove(ids);
+      if (key) await chrome.storage.local.remove(`group:${key}`);
+    }),
+  );
+
+  const list = Object.assign(document.createElement('ul'), { className: 'tg-tabs' });
+  list.append(...tabs.map(tabGroupTab));
+  return [head, actions, list];
+}
+
+async function renderTabGroups() {
+  if (hasUnsavedInput(tabGroupsMenu)) return;
+  let content;
+  try {
+    const [groups, tabs, stored, session] = await Promise.all([
+      chrome.tabGroups.query({}), chrome.tabs.query({}), chrome.storage.local.get(null), chrome.storage.session.get('live'),
+    ]);
+    const byGroup = Map.groupBy(tabs.filter((tab) => tab.groupId !== chrome.tabGroups.TAB_GROUP_ID_NONE), (tab) => tab.groupId);
+    const open = groups
+      .filter((group) => byGroup.has(group.id))
+      .sort((a, b) => a.windowId - b.windowId || byGroup.get(a.id)[0].index - byGroup.get(b.id)[0].index);
+    const openKeys = new Set(open.map((group) => session.live?.[group.id]));
+    const closed = Object.entries(stored)
+      .filter(([storeKey, entry]) => storeKey.startsWith('group:') && SAVED_KEY.test(entry?.key) && !entry.open && !openKeys.has(entry.key))
+      .map(([, entry]) => entry)
+      .sort((a, b) => (Number(b.closedAt) || 0) - (Number(a.closedAt) || 0));
+    tabGroupsCount.textContent = open.length + closed.length;
+    const rows = [...open.map((group) => openGroupRow(group, byGroup.get(group.id), session.live?.[group.id])), ...closed.map(savedGroupRow)];
+    const list = Object.assign(document.createElement('ul'), { className: 'tg-list' });
+    list.append(...rows);
+    content = rows.length
+      ? [list]
+      : [menuNote('No tab groups yet. Group some tabs in the browser and they show up here, and stay listed after you close them.')];
+  } catch (err) {
+    console.error(err);
+    content = [menuNote('Tab groups could not be loaded. Open a new tab to try again.')];
+  }
+  if (!hasUnsavedInput(tabGroupsMenu)) replaceKeepingFocus(tabGroupsMenu, content, tabGroupsButton);
+}
+
+if (globalThis.chrome?.tabGroups) {
+  tabGroupsButton = Object.assign(document.createElement('button'), { type: 'button', className: 'bm bm-folder', title: 'Tab groups' });
+  tabGroupsButton.innerHTML = TAB_GROUPS_ICON;
+  tabGroupsCount = Object.assign(document.createElement('span'), { className: 'bm-count' });
+  tabGroupsButton.append(Object.assign(document.createElement('span'), { className: 'bm-title', textContent: 'Tab groups' }), tabGroupsCount);
+  tabGroupsMenu = Object.assign(document.createElement('div'), { className: 'bm-menu tg-menu', id: 'tab-groups-menu', popover: 'auto' });
+  tabGroupsMenu.setAttribute('aria-label', 'Tab groups');
+  tabGroupsMenu.append(menuNote('Loading tab groups...'));
+  tabGroupsButton.popoverTargetElement = tabGroupsMenu;
+  tabGroupsButton.style.setProperty('anchor-name', '--tab-groups');
+  tabGroupsMenu.style.setProperty('position-anchor', '--tab-groups');
+  tabGroupsSlot.append(tabGroupsButton, tabGroupsMenu);
+  updateBarVisibility();
+
+  let tabGroupsTimer = 0;
+  const queueTabGroups = () => {
+    clearTimeout(tabGroupsTimer);
+    tabGroupsTimer = setTimeout(renderTabGroups, 150);
+  };
+  for (const event of ['onCreated', 'onUpdated', 'onRemoved', 'onMoved']) chrome.tabGroups[event]?.addListener(queueTabGroups);
+  for (const event of ['onCreated', 'onRemoved', 'onAttached', 'onDetached', 'onMoved']) chrome.tabs[event]?.addListener(queueTabGroups);
+  chrome.tabs.onUpdated.addListener((tabId, info) => {
+    if ('title' in info || 'url' in info || 'groupId' in info) queueTabGroups();
+  });
+  chrome.storage.onChanged.addListener(queueTabGroups);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) renderTabGroups();
+  });
+  renderTabGroups();
 }
 
 if (globalThis.chrome?.bookmarks) {
